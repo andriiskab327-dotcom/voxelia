@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Voxelia — Own a pixel of the map</title>
+  <meta name="description" content="A cartoon pixel island map with 2,000,000 pixels. Every pixel costs $1. Claim a plot, drop your logo, and it stays on the map.">
+  <meta name="theme-color" content="#F5F5F7">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="is-loading">
+  <div class="backdrop" aria-hidden="true">
+    <div class="sky"></div><div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div><div class="stars"></div>
+    <div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div><div class="cloud c4"></div><div class="cloud c5"></div>
+  </div>
+  <canvas id="globe" aria-label="Interactive pixel island map. Drag to move, scroll to zoom." role="img"></canvas>
+
+  <!-- ============ HEADER ============ -->
+  <header class="topbar">
+    <button class="icon-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+    </button>
+    <a class="brand" href="#" id="brandLink" aria-label="Voxelia home">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <defs><linearGradient id="bm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF7A45"/><stop offset=".55" stop-color="#FF4F7B"/><stop offset="1" stop-color="#8A4DFF"/></linearGradient></defs>
+        <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#bm)"/><circle cx="16" cy="16" r="9.5" fill="#fff"/><rect x="10" y="11" width="5" height="5" rx="1" fill="#18B6A0"/><rect x="15" y="16" width="5" height="5" rx="1" fill="#18B6A0"/><rect x="18" y="10" width="4" height="4" rx="1" fill="#FF8A3D"/><rect x="11" y="19" width="3" height="3" rx=".8" fill="#FF8A3D"/>
+      </svg>
+      <span class="brand-word">Voxel<span class="grad">ia</span></span>
+    </a>
+
+    <div class="search" id="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+      <input id="searchInput" type="search" placeholder="Search brands, islands, coordinates…" autocomplete="off" aria-label="Search">
+      <kbd>⌘K</kbd>
+      <div class="search-results" id="searchResults" role="listbox"></div>
+    </div>
+
+    <div class="top-actions">
+      <button class="mkt-btn" id="mktHeaderBtn" title="Open the Market"><svg viewBox="0 0 24 24"><path d="M3.5 9.5 5 4.5h14l1.5 5"/><path d="M3.5 9.5a2.8 2.8 0 0 0 5.67 0 2.8 2.8 0 0 0 5.66 0 2.8 2.8 0 0 0 5.67 0"/><path d="M5 12.5v7h14v-7"/></svg>Market<span class="mkt-live" hidden><i></i><b id="mktLiveCount">0</b> live auctions</span></button>
+      <button class="mine-btn" id="mineHeaderBtn" hidden title="Your pixels, logos and estates"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>My pixels<b id="minePxCount" hidden></b></button>
+      <div class="price-chip" title="Land pixels cost $1, ocean pixels $5 (we build a platform)"><i></i>$1 land · $5 ocean</div>
+      <button class="btn btn-outline" id="loginBtn">Log in</button>
+      <button class="btn btn-primary" id="signupBtn">Sign up</button>
+      <button class="avatar" id="avatarBtn" hidden aria-label="Account" aria-haspopup="menu" aria-expanded="false">A</button>
+      <div class="acct-menu" id="acctMenu" role="menu" hidden>
+        <div class="acct-who"><b id="acctName">You</b><small id="acctEmail"></small></div>
+        <button role="menuitem" data-acct="mine">My pixels</button>
+        <button role="menuitem" data-acct="settings">Settings</button>
+        <button role="menuitem" data-acct="logout">Log out</button>
+        <button role="menuitem" data-acct="delete" class="danger" id="acctDelete">Delete my account</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ LEFT RAIL ============ -->
+  <nav class="rail" aria-label="Tools">
+    <button class="rail-item is-active" data-tool="explore">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m14.8 9.2-1.9 3.7-3.7 1.9 1.9-3.7z"/></svg><span>Explore</span>
+    </button>
+    <button class="rail-item rail-claim" data-tool="claim">
+      <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M17 14v6M14 17h6"/></svg><span>Claim</span>
+    </button>
+    <button class="rail-item" data-tool="market">
+      <svg viewBox="0 0 24 24"><path d="M3.5 9.5 5 4.5h14l1.5 5"/><path d="M3.5 9.5a2.8 2.8 0 0 0 5.67 0 2.8 2.8 0 0 0 5.66 0 2.8 2.8 0 0 0 5.67 0"/><path d="M5 12.5v7h14v-7M10 19.5v-4h4v4"/></svg><span>Market</span><b class="rail-badge" id="mktBadge" hidden>1</b>
+    </button>
+    <button class="rail-item" data-tool="mine">
+      <svg viewBox="0 0 24 24"><path d="M12 3.5 3.5 8 12 12.5 20.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/></svg><span>My pixels</span><b class="rail-badge" id="mineBadge" hidden>1</b>
+    </button>
+    <button class="rail-item" data-tool="top">
+      <svg viewBox="0 0 24 24"><path d="M8 20h8M12 16v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5"/></svg><span>Top brands</span>
+    </button>
+    <button class="rail-item" data-tool="live">
+      <svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg><span>Live</span><b class="rail-badge" id="liveBadge" hidden>3</b>
+    </button>
+    <div class="rail-spacer"></div>
+    <button class="rail-item small" id="helpBtn" aria-label="How it works">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.3 2.4c-.6.2-.9.7-.9 1.3v.5"/><circle cx="12" cy="16.6" r=".4"/></svg><span>Help</span>
+    </button>
+    <button class="rail-item small" id="themeBtn" aria-label="Toggle dark mode">
+      <svg viewBox="0 0 24 24" class="i-moon"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/></svg>
+      <svg viewBox="0 0 24 24" class="i-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      <span>Theme</span>
+    </button>
+    <button class="rail-item small" data-tool="settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Settings</span>
+    </button>
+  </nav>
+
+  <!-- ============ TOOL PANEL ============ -->
+  <aside class="panel" id="panel" aria-live="polite">
+    <div class="panel-head">
+      <h2 id="panelTitle">Explore</h2>
+      <button class="icon-btn sm panel-peek-btn" id="panelPeek" aria-label="Hide or show panel" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <button class="icon-btn sm" id="panelClose" aria-label="Close panel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="panel-body">
+
+      <!-- Explore -->
+      <section class="pane" data-pane="explore">
+        <div class="group-label">Layers</div>
+        <div class="toggles">
+          <label class="toggle"><span><i class="sw sw-logos"></i>Logo glow</span><input type="checkbox" data-layer="logos" checked><b></b></label>
+          <label class="toggle"><span><i class="sw sw-grid"></i>Pixel grid</span><input type="checkbox" data-layer="grid"><b></b></label>
+          <label class="toggle"><span><i class="sw sw-clouds"></i>Clouds</span><input type="checkbox" data-layer="clouds" checked><b></b></label>
+          <label class="toggle"><span><i class="sw sw-trees"></i>Trees &amp; villages</span><input type="checkbox" data-layer="trees" checked><b></b></label>
+        </div>
+        <div class="group-label">Islands <small>tap to fly</small></div>
+        <ul class="island-list" id="islandList"></ul>
+      </section>
+
+      <!-- Claim -->
+      <section class="pane" data-pane="claim">
+        <ol class="steps"><li class="on">Area</li><li>Logo</li><li>Details</li></ol>
+        <div class="card claim-area">
+          <div class="card-title"><span class="num">1</span>Choose your pixels</div>
+          <div class="mode-cards" id="selTools">
+            <button data-st="brush" class="on"><svg viewBox="0 0 24 24"><path d="M9.5 14.5c-2 0-3.5 1.5-3.5 3.5 0 1-1 2-2 2 1.5 1 3 1 4.5 1 2.5 0 4-1.6 4-3.5"/><path d="m11 13 9-9"/></svg><b>Paint</b><small>any shape</small></button>
+            <button data-st="rect"><svg viewBox="0 0 24 24"><rect x="4.5" y="6.5" width="15" height="11" rx="1.5" stroke-dasharray="3 2.4"/></svg><b>Rectangle</b><small>drag a box</small></button>
+          </div>
+          <div id="brushRow">
+            <label class="width-ctl"><span>Brush width</span><input type="range" id="brushWidth" min="1" max="20" value="1"><b id="brushWidthVal">1 px</b></label>
+            <div class="mini-actions"><button class="btn btn-ghost sm" id="brushErase">Eraser</button><button class="btn btn-ghost sm" id="brushClear">Start over</button></div>
+          </div>
+          <div id="rectRow" hidden>
+            <div class="size-row">
+              <label>W<input type="number" id="selW" min="1" max="1227" value="1"></label>
+              <span class="x">×</span>
+              <label>H<input type="number" id="selH" min="1" max="1227" value="1"></label>
+              <button class="btn btn-ghost sm" id="rectClear">Start over</button>
+            </div>
+          </div>
+          <p class="sel-help" id="selHelp">Click a pixel to take it, or drag to paint more.</p>
+          <div class="sel-status" id="selStatus">No pixels yet — paint some on the map.</div>
+          <button class="btn btn-soft wide" id="drawBtn" hidden>Select on the map</button>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="num">2</span>Your picture</div>
+          <div class="seg art-tabs" id="artTabs"><button data-art="upload" class="on">Upload image</button><button data-art="draw">Draw it</button></div>
+          <div class="art-pane" data-artpane="upload">
+            <label class="drop" id="drop">
+              <input type="file" id="fileInput" accept="image/*">
+              <canvas id="logoPreview" width="64" height="40" hidden></canvas>
+              <span class="drop-empty"><svg viewBox="0 0 24 24"><path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M5 15v3.5h14V15"/></svg>Drop an image or <u>browse</u><small>Optional — without a picture your pixels look like the planet</small></span>
+            </label>
+            <div class="auto-note" id="autoNote" hidden></div>
+            <div class="fit-row" id="fitRow">
+              <div class="seg"><button data-fit="contain" class="on">Fit</button><button data-fit="cover">Fill</button></div>
+              <button class="btn btn-ghost sm rot-btn" id="rotateBtn" title="Rotate 90°"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4.5V11h-6.5"/></svg>Rotate</button>
+            </div>
+            <input type="color" id="bgColor" value="#ffffff" hidden>
+            <button class="btn btn-soft wide touch-btn" id="editLogoBtn" hidden><svg viewBox="0 0 24 24"><path d="M4 16v4h4L19 9l-4-4z"/><path d="M13.5 6.5l4 4"/></svg>Touch up pixels by hand</button>
+          </div>
+          <div class="art-pane" data-artpane="draw" hidden>
+            <div class="draw-tools" id="pxTools">
+              <button data-tool-px="pen" class="on"><svg viewBox="0 0 24 24"><path d="m4 20 1-4L16 5l3 3L8 19z"/><path d="m14 7 3 3"/></svg>Pen</button>
+              <button data-tool-px="erase"><svg viewBox="0 0 24 24"><path d="m7 20-4-4L14 5l6 6-9 9z"/><path d="M7 20h13M9 11l5 5"/></svg>Eraser</button>
+              <button data-tool-px="fill"><svg viewBox="0 0 24 24"><path d="m5 11 7-7 7 7-7 7z"/><path d="M19 14s2 2.4 2 3.6a2 2 0 0 1-4 0c0-1.2 2-3.6 2-3.6z"/></svg>Fill</button>
+              <button id="pxUndo"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
+              <button id="pxClear"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Clear</button>
+            </div>
+            <label class="width-ctl"><span>Pen width</span><input type="range" id="penWidth" min="1" max="12" value="1"><b id="penWidthVal">1 px</b></label>
+            <div class="px-palette" id="pxPalette"></div>
+            <div class="px-stage"><canvas id="pxCanvas" width="32" height="20"></canvas></div>
+            <small class="px-help">Draw here or right on the map. One square = one pixel. The eraser leaves a pixel empty.</small>
+          </div>
+          <button class="btn btn-ghost wide art-remove" id="artRemove" hidden><svg viewBox="0 0 24 24"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Remove picture</button>
+          <button class="btn btn-ghost wide art-split" id="artSplit" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>Split into separate pixels</button>
+          <button class="btn btn-ghost wide art-split" id="artJoin" hidden><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/></svg>Join pixels</button>
+        </div>
+        <div class="card">
+          <div class="card-title"><span class="num">3</span>Details</div>
+          <input class="field" id="brandName" placeholder="Brand name" maxlength="28">
+          <input class="field" id="brandUrl" placeholder="https://your-site.com">
+        </div>
+        <div class="summary claim-sum">
+          <div id="sumBreak"><span id="sumPx">0 px</span></div>
+          <strong id="sumTotal">$0</strong>
+        </div>
+        <button class="btn btn-primary wide lg" id="checkoutBtn" disabled>Continue to checkout</button>
+      </section>
+
+      <!-- Market -->
+      <section class="pane" data-pane="market">
+        <div class="seg mkt-seg" id="mktSeg"><button data-m="sale" class="on">For sale</button><button data-m="auction">Auctions</button><button data-m="mine">My pixels<i id="offersCount" hidden></i></button></div>
+        <p class="mkt-intro" id="mktIntro"></p>
+        <ul class="mkt-list" id="saleList" data-mlist="sale"></ul>
+        <ul class="mkt-list" id="auctionList" data-mlist="auction" hidden></ul>
+        <div data-mlist="mine" hidden>
+          <div class="seg mine-seg" id="mineSeg"><button data-v="pixels" class="on">Pixels</button><button data-v="estates">Estates<i id="estCount" hidden></i></button><button data-v="offers">Offers<i id="offersCount2" hidden></i></button></div>
+          <div class="empty" id="mineEmpty">
+            <div class="empty-art"><i></i><i></i><i></i><i></i></div>
+            <h3>No pixels yet</h3>
+            <p>Claim your first plot — from just $1 — or buy one from another owner.</p>
+            <button class="btn btn-primary" data-open="claim">Claim pixels</button>
+          </div>
+          <div class="portfolio" id="portfolio" hidden></div>
+          <div data-mv="pixels">
+            <p class="mine-tip" id="mineTip" hidden>Tick pixels or logos to join them into one <b>estate</b> — then sell or auction it whole, part by part, or pixel by pixel.</p>
+            <div class="pending" id="minePending" hidden></div>
+            <ul class="mkt-list own-list" id="mineList"></ul>
+            <button class="btn btn-soft wide mine-cta" id="mineMore" data-open="claim" hidden>Claim more pixels</button>
+          </div>
+          <div data-mv="estates" hidden>
+            <ul class="mkt-list estate-list" id="estateList"></ul>
+            <div class="mkt-empty" id="estEmpty">No estates yet. In <b>Pixels</b>, tick two or more of your pixels or logos and press <b>Merge into estate</b>.</div>
+          </div>
+          <div data-mv="offers" hidden>
+            <h4 class="mkt-h" id="offersHead" hidden>Offers</h4>
+            <ul class="mkt-list offer-list" id="offerList"></ul>
+            <div class="mkt-empty" id="offersEmpty">No offers yet. Tap anyone's pixels on the map to make one.</div>
+          </div>
+          <div class="merge-bar" id="mergeBar" hidden>
+            <span id="mergeN">0 selected</span>
+            <button class="btn btn-ghost sm" id="mergeClear">Clear</button>
+            <button class="btn btn-soft sm" id="mergeSell">Sell</button>
+            <button class="btn btn-soft sm" id="mergeGo" title="Keep them together in a group (they stay separate pieces)">Group</button>
+            <button class="btn btn-primary sm" id="mergeJoin">Join into one</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Top -->
+      <section class="pane" data-pane="top">
+        <div class="seg seg-full" id="topSeg"><button class="on" data-sort="px">Largest</button><button data-sort="new">Newest</button></div>
+        <ol class="plot-list ranked" id="topList"></ol>
+      </section>
+
+      <!-- Live -->
+      <section class="pane" data-pane="live">
+        <div class="live-head"><span class="live-dot"></span>Claims happening now</div>
+        <ul class="feed" id="feed"></ul>
+      </section>
+
+      <!-- Settings -->
+      <section class="pane" data-pane="settings">
+        <div class="toggles">
+          <label class="toggle" hidden><span>Auto-rotate</span><input type="checkbox" id="spinToggle"><b></b></label>
+          <label class="toggle"><span>Live claim pings</span><input type="checkbox" id="pingToggle" checked><b></b></label>
+          <label class="toggle"><span>Performance overlay</span><input type="checkbox" id="perfToggle"><b></b></label>
+          <button class="btn btn-ghost wide" id="logoutBtn" hidden>Log out</button>
+          <button class="auth-link danger" type="button" id="deleteMeBtn" hidden>Delete my account</button>
+          <label class="toggle"><span>Ignore purchase offers<small class="toggle-sub">Nobody can send offers for your pixels</small></span><input type="checkbox" id="ignoreOffersToggle"><b></b></label>
+        </div>
+        <div class="group-label">Planet</div>
+        <dl class="specs" id="specs"></dl>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ============ MAP CHROME ============ -->
+  <div class="loc-chip" id="locChip"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg><b id="locName">Mango Atoll</b><span id="locCoord">—</span></div>
+
+
+  <div class="sel-hud" id="selHud">
+    <div class="sel-hud-dims"><b id="hudDims">0 × 0</b><span id="hudPx">0 px</span></div>
+    <div class="sel-hud-price" id="hudPrice">$0</div>
+    <button class="btn btn-primary sm" id="hudDone">Done</button>
+    <button class="icon-btn sm" id="hudCancel" aria-label="Cancel selection"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="select-hint" id="selectHint"><kbd>Drag</kbd> select pixels · <kbd>Shift</kbd>+click extend · <kbd>Right-drag</kbd> or <kbd>Space</kbd>+drag move · <kbd>Scroll</kbd> zoom</div>
+  <div class="explore-hint" id="exploreHint"><kbd>Drag</kbd> move the map · <kbd>Scroll</kbd> zoom in to see every pixel · <kbd>Shift</kbd>+drag to select pixels</div>
+
+  <div class="tooltip" id="tooltip" role="status"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="plot-card" id="plotCard" role="dialog" aria-label="Plot details"></div>
+  <div class="perf" id="perf" hidden></div>
+
+  <!-- ============ DRAWER (hamburger) ============ -->
+  <div class="scrim" id="scrim"></div>
+  <aside class="drawer" id="drawer" aria-label="Menu">
+    <div class="drawer-head">
+      <span class="brand-word">Voxel<span class="grad">ia</span></span>
+      <button class="icon-btn sm" id="drawerClose" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <nav class="drawer-nav">
+      <a href="#" data-open="explore">Explore the map</a>
+      <a href="#" data-open="claim">Claim pixels</a>
+      <a href="#" data-open="top">Top brands</a>
+      <a href="#" data-open="settings">Settings</a>
+      <a href="#how">How it works</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <h3 id="how">How it works</h3>
+    <div class="how">
+      <div class="how-step"><span>1</span><div><b>Pick a spot</b><p>Move around the map and drag a rectangle over any free pixels: beach, mountain or open ocean.</p></div></div>
+      <div class="how-step"><span>2</span><div><b>Drop your logo</b><p>Upload an image. We turn it into crisp pixel art that fits your area exactly.</p></div></div>
+      <div class="how-step"><span>3</span><div><b>Pay $1 a pixel</b><p>One payment, no subscription. Your plot rises from the terrain and stays on the map.</p></div></div>
+    </div>
+    <h3 id="faq">FAQ</h3>
+    <div class="faq">
+      <details><summary>How big is the map?</summary><p>2,008,008 pixels (2004 × 1002). 8,008 on the HQ island belong to Voxelia HQ, so exactly 2,000,000 are for sale.</p></details>
+      <details><summary>Can I buy ocean pixels?</summary><p>Yes. Ocean plots become floating platforms with your logo on top.</p></details>
+      <details><summary>Why are islands made of blocks?</summary><p>Every pixel is a square block, so your banner is always a clean rectangle with straight edges, even on a mountain.</p></details>
+      <details><summary>Can I change my logo later?</summary><p>Yes. Owners can swap the artwork at any time from My pixels.</p></details>
+    </div>
+    <footer class="drawer-foot">© 2026 Voxelia · Design mockup<br><a href="#">Terms</a> · <a href="#">Privacy</a> · <a href="#">Press</a></footer>
+  </aside>
+
+  <!-- ============ MODALS ============ -->
+  <div class="modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <div class="modal-card auth">
+      <button class="icon-btn sm modal-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <svg class="brand-mark lg" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="url(#bm)"/><circle cx="16" cy="16" r="9.5" fill="#fff"/><rect x="10" y="11" width="5" height="5" rx="1" fill="#18B6A0"/><rect x="15" y="16" width="5" height="5" rx="1" fill="#18B6A0"/><rect x="18" y="10" width="4" height="4" rx="1" fill="#FF8A3D"/><rect x="11" y="19" width="3" height="3" rx=".8" fill="#FF8A3D"/></svg>
+      <h2 id="authTitle">Create your account</h2>
+      <p class="muted" id="authSub">Claim pixels, track your plots and swap logos anytime.</p>
+      <div class="seg seg-full" id="authSeg"><button data-auth="signup" class="on">Sign up</button><button data-auth="login">Log in</button></div>
+      <form id="authForm" novalidate>
+        <input class="field" type="text" id="authName" placeholder="Name" autocomplete="nickname" maxlength="40">
+        <input class="field" type="email" id="authEmail" placeholder="Email" autocomplete="email" required maxlength="120">
+        <input class="field" type="password" id="authPass" placeholder="Password (8+ characters)" autocomplete="new-password" required minlength="8" maxlength="128">
+        <p class="auth-err" id="authErr" role="alert" hidden></p>
+        <button class="btn btn-primary wide lg" type="submit" id="authSubmit">Create account</button>
+        <button class="auth-link" type="button" id="authForgot" hidden>Forgot password?</button>
+      </form>
+      <div class="auth-verify" id="authVerify" hidden>
+        <p><span id="authVerifyTo">We sent a 6-digit code to your email.</span><br>Enter it below — check Spam if you don't see it.</p>
+        <div class="otp" id="otp" role="group" aria-label="6-digit code">
+          <input inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="Digit 1"><input inputmode="numeric" maxlength="1" aria-label="Digit 2"><input inputmode="numeric" maxlength="1" aria-label="Digit 3"><input inputmode="numeric" maxlength="1" aria-label="Digit 4"><input inputmode="numeric" maxlength="1" aria-label="Digit 5"><input inputmode="numeric" maxlength="1" aria-label="Digit 6">
+        </div>
+        <p class="auth-err" id="otpErr" role="alert" hidden></p>
+        <button class="btn btn-primary wide lg" type="button" id="authVerified" disabled>Confirm</button>
+        <button class="auth-link" type="button" id="authResend">Send a new code</button>
+        <button class="auth-link" type="button" id="authOut">Use another account</button>
+      </div>
+      <div class="or" id="authOr"><span>or</span></div>
+      <div class="sso" id="authSso"><button class="btn btn-outline wide" type="button" data-sso><svg class="g-logo" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button></div>
+      <p class="fine" id="authFine">Your password goes straight to Google Firebase — Voxelia never sees or stores it.</p>
+    </div>
+  </div>
+
+  <div class="modal" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+    <div class="modal-card">
+      <button class="icon-btn sm modal-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <h2 id="delTitle">Delete your account?</h2>
+      <p class="muted">Everything you own is cancelled: all your pixels become free again for anyone, and your logos and pictures are deleted. This can't be undone.</p>
+      <input class="field" id="delConfirm" placeholder="Type DELETE to confirm" autocomplete="off" maxlength="10">
+      <p class="auth-err" id="delErr" role="alert" hidden></p>
+      <button class="btn btn-primary wide lg danger-btn" type="button" id="delGo" disabled>Delete my account</button>
+    </div>
+  </div>
+  <div class="modal" id="checkoutModal" role="dialog" aria-modal="true" aria-labelledby="coTitle">
+    <div class="modal-card checkout">
+      <button class="icon-btn sm modal-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="co-preview"><canvas id="coCanvas" width="10" height="10"></canvas></div>
+      <h2 id="coTitle">Confirm your plot</h2>
+      <dl class="co-lines">
+        <div><dt>Location</dt><dd id="coPlace">—</dd></div>
+        <div><dt>Size</dt><dd id="coSize">—</dd></div>
+        <div><dt>Pixels</dt><dd id="coPx">—</dd></div>
+        <div><dt>Price per pixel</dt><dd id="coRate">$1 land · $5 ocean</dd></div>
+        <div class="total"><dt>Total</dt><dd id="coTotal">—</dd></div>
+      </dl>
+      <div class="pay-method"><span class="card-chip"></span>Test payment<span class="muted">no card needed</span></div>
+      <button class="btn btn-primary wide lg" id="payBtn">Pay</button>
+      <p class="fine">Test mode — nothing is charged and no card or wallet details are asked for. Your purchase goes to Voxelia for approval — once it is approved the pixels are yours.</p>
+    </div>
+  </div>
+
+  <div class="modal" id="offerModal" role="dialog" aria-modal="true" aria-labelledby="ofTitle">
+    <div class="modal-card offer">
+      <button class="icon-btn sm modal-x" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="co-preview"><img id="ofThumb" alt=""></div>
+      <h2 id="ofTitle">Make an offer</h2>
+      <p class="of-sub" id="ofSub">—</p>
+      <div class="seg of-scope" id="ofScope" hidden></div>
+      <dl class="co-lines">
+        <div><dt>Pixels</dt><dd id="ofPx">—</dd></div>
+        <div><dt>Owner paid</dt><dd id="ofPaid">—</dd></div>
+      </dl>
+      <label class="of-amount"><span>$</span><input type="number" id="ofAmount" min="1" step="1" inputmode="numeric" aria-label="Your offer in dollars"></label>
+      <div class="of-quick" id="ofQuick"><button data-k="1.1">+10%</button><button data-k="1.5">+50%</button><button data-k="2">×2</button><button data-k="3">×3</button></div>
+      <div class="of-per" id="ofPer">—</div>
+      <button class="btn btn-primary wide lg" id="ofSend">Send offer</button>
+      <p class="fine">The owner can accept or decline. Demo mockup — nothing is charged.</p>
+    </div>
+  </div>
+
+  <div class="modal" id="tradeModal" role="dialog" aria-modal="true" aria-labelledby="trTitle">
+    <div class="modal-card trade" id="tradeCard"></div>
+  </div>
+
+  <!-- ============ LOADER ============ -->
+  <div class="loader" id="loader">
+    <div class="loader-mark"><i></i><i></i><i></i><i></i></div>
+    <div class="loader-title">Voxel<span class="grad">ia</span></div>
+    <div class="loader-bar"><i id="loaderFill"></i></div>
+    <div class="loader-text" id="loaderText">Generating 2,000,000 pixels…</div>
+  </div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <script src="js/track.js"></script>
+  <script src="js/firebase-config.js"></script>
+  <script type="module" src="js/auth.js"></script>
+  <script src="js/vendor/three.min.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/brands.js"></script>
+  <script src="js/globe.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
