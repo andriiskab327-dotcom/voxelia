@@ -168,6 +168,9 @@
           const v = 1 - (Math.sqrt(dx * dx + dy * dy) / s.r + warp * (0.9 + (k % 3) * 0.12));
           if (v > bestV) { bestV = v; best = k; }
         }
+        // near the map's edge the land recedes (a natural, ragged coast — never a straight cut)
+        const edge = Math.min(X, Y, MW - 1 - X, MH - 1 - Y);
+        if (edge < 170) bestV -= 0.75 * smooth(170, 0, edge);
         // grassy plains that rise from the beach + separate mountain ranges (ridged noise)
         let e;
         if (bestV > 0) {
@@ -181,8 +184,8 @@
         const s2 = n3.fbm(x * 11 + 3.1, y * 11 - 1.7, z * 11 + 8.2, 3);
         if (s2 > 0.37) e = Math.max(e, (s2 - 0.37) * 2.2 - 0.005);
         // open sea all around the edge of the map
-        const edge = Math.min(X, Y, MW - 1 - X, MH - 1 - Y);
-        if (edge < 36) e = Math.min(e, -0.02 - (36 - edge) * 0.004);
+        // …fading into the deepest blue right at the edge, the same colour as the open ocean around the map
+        if (edge < 70) e = Math.min(e, -0.02 - 0.74 * smooth(70, 0, edge));
 
         let L = 0, kind = KIND.WATER;
         if (e > 0) { L = levelFromElevation(e); kind = kindFromLevel(L); }

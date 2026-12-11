@@ -59,7 +59,7 @@
       await frame(); await frame();
       body.classList.remove('is-loading');
       body.classList.add('ready');
-      G.flyTo(home, 0, { dur: 2.6 });
+      G.flyTo(home, G.coverZoom(), { dur: 2.6 }); // open full screen; zoom out to see the whole map
       introStats();
       seedFeed();
       if (online) { syncWorld(); setInterval(() => { if (!document.hidden) syncWorld(); }, 20000); }

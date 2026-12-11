@@ -307,16 +307,12 @@
     globe.add(cloudsGroup);
   }
 
-  // the map sits on a thick slab of sea, like a board game: its sides show at the edges
+  // open ocean all around the map (same deep blue as the map's own edge), so zooming out never shows empty space
   function buildBoard() {
-    const T = 0.07, w = PP.MAP_W, d = PP.MAP_H;
-    const g = new THREE.BoxGeometry(w, T, d);
-    const col = [], top = new THREE.Color('#1F6FD6'), bot = new THREE.Color('#123E86');
-    const P = g.attributes.position;
-    for (let k = 0; k < P.count; k++) { const c = P.getY(k) > 0 ? top : bot; col.push(c.r, c.g, c.b); }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }));
-    m.position.y = -T / 2 - PP.STEP * 0.05;
+    const g = new THREE.PlaneGeometry(80, 80);
+    g.rotateX(-Math.PI / 2);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#1F6FD6', roughness: 0.88, metalness: 0, flatShading: true }));
+    m.position.y = -PP.STEP * 0.05;
     m.receiveShadow = true;
     globe.add(m);
   }
@@ -427,9 +423,9 @@
   function easeLayout(dt) {
     const L = state.layout, k = 1 - Math.exp(-dt * 7);
     for (const key of ['cx', 'cy', 'mainCy', 'radiusPx', 'sw', 'sh']) if (target[key] != null) L[key] += (target[key] - L[key]) * k;
-    // farthest view: the map fills the whole screen like a picture (no space around it)
-    const cover = Math.min(PP.MAP_W * L.H / (2 * TANH * Math.max(1, L.W)), PP.MAP_H / (2 * TANH));
-    state.dFar = Math.max(D_NEAR * 2, cover * 0.999);
+    // farthest view: the whole map in the free part of the screen (open ocean fills the rest)
+    const all = 1.02 * Math.max(PP.MAP_W * L.H / (2 * TANH * Math.max(120, L.sw)), PP.MAP_H * L.H / (2 * TANH * Math.max(120, L.sh)));
+    state.dFar = Math.max(D_NEAR * 2, all);
   }
   G.resize = function () {
     const c = renderer.domElement;
@@ -442,6 +438,11 @@
     camera.updateProjectionMatrix();
   };
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // zoom at which the map just fills the whole screen (the opening view)
+  G.coverZoom = function () {
+    const L = state.layout, D = Math.min(PP.MAP_W * L.H / (2 * TANH * Math.max(1, L.W)), PP.MAP_H / (2 * TANH));
+    return Math.max(0, Math.min(1, Math.log(D / state.dFar) / Math.log(D_NEAR / state.dFar)));
+  };
   G.distance = (z) => state.dFar * Math.pow(D_NEAR / state.dFar, z);
   const pitchOf = () => 0; // camera looks straight down: the map is a true rectangle with right-angle corners
   // keep the screen inside the map: its edges never come into view (the camera target sits at the layout centre)
