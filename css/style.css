@@ -958,3 +958,13 @@ body.editing [data-pane=claim] .card-title .num { display: none; }
 .pc-islet b { font-size: 13.5px; }
 .pc-islet small { color: var(--muted); font-size: 12px; }
 .pc-islet .btn { margin-top: 4px; }
+
+/* ---------- weak devices (body.low-fx, set by globe.js) ----------
+   Live background blur behind panels is re-computed every frame over the moving map and is the
+   heaviest thing for an integrated GPU. On weak devices the panels use the same colours, just a
+   little more opaque, without the blur. Everything else looks the same. */
+body.low-fx { --glass: rgba(255, 255, 255, 0.9); --glass-strong: rgba(255, 255, 255, 0.95); }
+.dark body.low-fx, body.low-fx.dark { --glass: rgba(20, 20, 32, 0.9); --glass-strong: rgba(22, 22, 34, 0.95); }
+body.low-fx *, body.low-fx *::before, body.low-fx *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* once the map is up, its ocean covers the whole screen: stop drawing (and animating) the sky behind it */
+body.map-covers .backdrop { display: none; }

@@ -140,7 +140,7 @@
   function levelFromElevation(e) { return Math.min(MAX_LEVEL, 1 + Math.floor(e / 0.068)); }
   function kindFromLevel(L) { return L <= 1 ? KIND.SAND : L <= 7 ? KIND.GRASS : L <= 12 ? KIND.ROCK : KIND.SNOW; }
 
-  W.generate = function (onProgress) {
+  function generateFresh(onProgress) {
     const n1 = PP.makeNoise(11), n2 = PP.makeNoise(29), n3 = PP.makeNoise(53), n4 = PP.makeNoise(97);
     const MW = PP.MW, MH = PP.MH, C = PP.CELL;
     let id = 0;
@@ -318,6 +318,70 @@
       }
       tick();
     });
+  }
+
+  /* ---------------- map cache ----------------
+     The map is the same for every visit, so after the first build it is kept in the browser (IndexedDB)
+     and the next visit loads it in well under a second instead of generating 2,000,000 pixels again.
+     The key follows the generator's own code, the islands and the grid: change any of them and the
+     old copy is simply ignored. Bump GEN_VERSION after changing colours/noise outside these functions. */
+  const GEN_VERSION = 'map-1';
+  const FIELDS = ['level', 'kind', 'deco', 'sea', 'plot', 'island', 'tex', 'tone', 'islet'];
+  function genKey() {
+    const src = GEN_VERSION + PP.MW + 'x' + PP.MH + generateFresh + W.topColor + W.paintCell +
+      JSON.stringify(ISLANDS.map((s) => [s.name, s.X, s.Y, s.r, s.h]));
+    let h = 2166136261;
+    for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 16777619);
+    return 'v' + (h >>> 0).toString(36) + '-' + src.length;
+  }
+  function idb() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) return rej(new Error('no idb'));
+      const r = indexedDB.open('voxelia-map', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('map');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      setTimeout(() => rej(new Error('idb timeout')), 4000);
+    });
+  }
+  async function loadCached(key) {
+    const db = await idb();
+    const v = await new Promise((res, rej) => {
+      const q = db.transaction('map').objectStore('map').get('world');
+      q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+    });
+    db.close();
+    if (!v || v.key !== key || !FIELDS.every((f) => v[f] && v[f].length === (f === 'tex' ? TOTAL * 4 : TOTAL))) return false;
+    for (const f of FIELDS) W[f] = v[f];
+    W.islets = [];
+    for (let k = 0, o = 0; k < v.isletSizes.length; k++) {
+      const n = v.isletSizes[k];
+      W.islets.push({ id: k, cells: Array.from(v.isletCells.subarray(o, o + n)), size: n }); o += n;
+    }
+    W.islandCells = v.islandCells.map((a) => Array.from(a));
+    W.hqCells = Array.from(v.hqCells);
+    return true;
+  }
+  function saveCached(key) {
+    // copy now (before logos are painted into the map); the browser writes it in the background
+    const v = { key };
+    for (const f of FIELDS) v[f] = W[f].slice();
+    v.isletSizes = Int32Array.from(W.islets.map((it) => it.size));
+    v.isletCells = Int32Array.from([].concat(...W.islets.map((it) => it.cells)));
+    v.islandCells = W.islandCells.map((l) => Int32Array.from(l));
+    v.hqCells = Int32Array.from(W.hqCells);
+    idb().then((db) => {
+      const tx = db.transaction('map', 'readwrite');
+      tx.objectStore('map').put(v, 'world');
+      tx.oncomplete = tx.onerror = tx.onabort = () => db.close();
+    }).catch(() => {});
+  }
+  W.generate = async function (onProgress) {
+    const key = genKey();
+    try {
+      if (await loadCached(key)) { W.fromCache = true; onProgress && onProgress(1); return; }
+    } catch (e) { /* private mode / no storage: just build it */ }
+    await generateFresh(onProgress);
+    try { saveCached(key); } catch (e) { /* storage full: fine, next visit builds again */ }
   };
 
   /* ---------------- plots ---------------- */

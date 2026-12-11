@@ -334,11 +334,39 @@
     return { mesh, t: 1, dur: 1.8 };
   }
 
+  /* ---------------- device class ----------------
+     Weak devices (few cores, little memory, integrated / old mobile GPU) get the same picture,
+     but the map is drawn at a slightly lower resolution only while it moves and goes back to full
+     sharpness the moment it stops. Detected up front and confirmed by the real frame rate. */
+  const FULL_DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function detectLowEnd(gl) {
+    if (/[?&]fx=(low|high)/.test(location.search)) return /fx=low/.test(location.search);
+    const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8;
+    let gpu = '';
+    try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ''; } catch (e) { /* hidden GPU name */ }
+    const weakGpu = /Intel.*(HD|UHD) Graphics( [1-6]\d{2,3}\b|$| Family)|Intel.*Iris(?! Xe)|Mali-[GT]?\d{1,3}\b|Adreno \(TM\) [1-5]\d\d|PowerVR|SwiftShader|llvmpipe|Apple A(8|9|10|11)\b/i.test(gpu);
+    return cores <= 2 || mem <= 3 || weakGpu || (cores <= 4 && mem <= 4);
+  }
+  G.perf = { lowEnd: false, fps: 60, draws: 0 };
+  let curDpr = FULL_DPR, lastInput = 0, lastDraw = 0, lastMotion = 0;
+  G.wake = () => { lastInput = performance.now(); };
+  function setDpr(d) {
+    if (Math.abs(d - curDpr) < 0.01) return false;
+    curDpr = d; renderer.setPixelRatio(d);
+    const c = renderer.domElement;
+    renderer.setSize(c.clientWidth || window.innerWidth, c.clientHeight || window.innerHeight, false);
+    return true; // the canvas was cleared: draw this frame
+  }
+
   /* ---------------- init ---------------- */
   G.init = function (canvas) {
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     if (!renderer.capabilities.isWebGL2) throw new Error('WebGL2 required');
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(FULL_DPR);
+    G.perf.lowEnd = detectLowEnd(renderer.getContext());
+    document.body.classList.toggle('low-fx', G.perf.lowEnd);
+    // any input wakes the renderer to full frame rate (it idles when nothing on screen changes)
+    for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) window.addEventListener(ev, G.wake, { passive: true, capture: true });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.shadowMap.enabled = true;
@@ -1002,7 +1030,22 @@
       renderer.shadowMap.needsUpdate = true;
       if (shadowDirty > 0) shadowDirty--;
     }
-    renderer.render(scene, camera);
+    // Drawing: full frame rate while anything changes; when the view is still only the gentle water
+    // shimmer moves, so it is redrawn ~24×/s (12×/s on weak devices) — looks the same, far less work.
+    const ringsOn = ringPool.some((r) => r.t < 1);
+    const active = moved > 0.01 || state.fly || state.dragging || ringsOn || cloudsOn || shadowDirty > 0 || now - lastInput < 600;
+    if (moved > 0.01 || state.dragging || state.fly) lastMotion = now;
+    const resized = G.perf.lowEnd && setDpr(now - lastMotion < 220 ? Math.max(1, FULL_DPR * 0.67) : FULL_DPR);
+    if (active || resized || now - lastDraw >= (G.perf.lowEnd ? 80 : 40)) {
+      // confirm the device class from the real frame rate while moving
+      if (active && lastDraw) {
+        const ft = now - lastDraw;
+        if (ft < 250) G.perf.fps += (1000 / ft - G.perf.fps) * 0.05;
+        if (!G.perf.lowEnd && G.perf.fps < 30 && frameNo > 240) { G.perf.lowEnd = true; document.body.classList.add('low-fx'); }
+      }
+      lastDraw = now; G.perf.draws++;
+      renderer.render(scene, camera);
+    }
     updateHandles();
 
     if (Math.abs(state.z - lastEmitZ) > 0.001) { lastEmitZ = state.z; emit('zoom', state.z); }

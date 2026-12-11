@@ -59,6 +59,7 @@
       await frame(); await frame();
       body.classList.remove('is-loading');
       body.classList.add('ready');
+      setTimeout(() => body.classList.add('map-covers'), 900); // after the loader fade
       G.flyTo(home, G.coverZoom(), { dur: 2.6 }); // open full screen; zoom out to see the whole map
       introStats();
       seedFeed();
