@@ -176,7 +176,7 @@
     const hl = c.createLinearGradient(0, 0, 0, ch); hl.addColorStop(0, 'rgba(255,255,255,0.18)'); hl.addColorStop(0.55, 'rgba(255,255,255,0)');
     c.fillStyle = hl; c.fillRect(0, 0, cw, ch);
     const unit = Math.min(cw, ch);
-    if (Math.min(w, h) >= 10) {
+    if (Math.min(w, h) >= 10 && !brand.noFrame) {
       c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = ppc;
       c.strokeRect(ppc * 1.5, ppc * 1.5, cw - ppc * 3, ch - ppc * 3);
     }
@@ -419,9 +419,15 @@
   // demo logos as clean pixel art: the background is sampled as usual, but the symbol and lettering are
   // either fully on or fully off in every pixel (no blurry half-tones around them)
   function crispLogo(brand, w, h, ppc) {
-    const bgOnly = Object.assign({}, brand, { fg: 'rgba(0,0,0,0)' });
+    const bgOnly = Object.assign({}, brand, { fg: 'rgba(0,0,0,0)', noFrame: true });
     const out = PP.pixelate(PP.drawLogo(bgOnly, w, h, ppc, SCR_BIG), w, h, null, null, SCR_SMALL).slice();
-    const mask = Object.assign({}, brand, { color: '#000000', color2: '#000000', fg: '#ffffff' });
+    // the light frame: exactly one pixel wide, one pixel in from the edge, the same on all four sides
+    if (Math.min(w, h) >= 10) for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      if (x !== 1 && x !== w - 2 && y !== 1 && y !== h - 2) continue;
+      const o = (y * w + x) * 4;
+      for (let k = 0; k < 3; k++) out[o + k] = Math.round(out[o + k] + (255 - out[o + k]) * 0.38);
+    }
+    const mask = Object.assign({}, brand, { color: '#000000', color2: '#000000', fg: '#ffffff', noFrame: true });
     const cov = PP.pixelate(PP.drawLogo(mask, w, h, ppc, SCR_BIG), w, h, null, null, SCR_SMALL);
     const fg = hexRGB(/^#[0-9a-f]{6}$/i.test(brand.fg || '') ? brand.fg : '#ffffff');
     for (let o = 0; o < out.length; o += 4) if (cov[o] > 105) { out[o] = fg[0]; out[o + 1] = fg[1]; out[o + 2] = fg[2]; out[o + 3] = 255; }
