@@ -298,6 +298,11 @@
       if (window.VXAuth) await window.VXAuth.logOut(); else signedOut();
       toast('<b>Logged out</b>', { plain: true });
     });
+    $('#resetGo').addEventListener('click', saveNewPassword);
+    $('#resetPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') saveNewPassword(); });
+    // opened the confirmation link in another tab / on the phone: notice it when coming back here
+    window.addEventListener('focus', () => { if (!$('#authVerify').hidden && $('#authModal').classList.contains('open')) checkCode(true); });
+    if (window.VXAuthReady) emailAction(); else window.addEventListener('vxauth-ready', emailAction, { once: true });
     window.addEventListener('vxauth', (e) => onAuthUser(e.detail));
     if (window.VXAuth && window.VXAuth.user !== undefined) onAuthUser(window.VXAuth.user);
     $$('.modal').forEach((m) => {
@@ -2308,7 +2313,7 @@
     if (!r.ok) { authError(r.error); return; }
     $('#authPass').value = '';
     PP.track(up ? 'sign_up' : 'log_in');
-    if (up) { ui.codeSentAt = 0; showVerify(email); }
+    if (up) { ui.codeSentAt = Date.now(); showVerify(email); }
   }
   async function googleAuth() {
     const A = window.VXAuth;
@@ -2333,13 +2338,40 @@
     $('#authTitle').textContent = 'Confirm your email';
     $('#authSub').textContent = 'One last step before you can claim pixels.';
     email = email || ui.email;
-    if (email) $('#authVerifyTo').textContent = `We sent a 6-digit code to ${email}.`;
+    if (email) $('#authVerifyTo').textContent = `We sent a confirmation link to ${email}.`;
     authError(''); otpError('');
-    $$('#otp input').forEach((i) => { i.value = ''; i.classList.remove('filled'); });
-    $('#authVerified').disabled = true;
-    // nothing sent in this visit yet (e.g. came back later): send a fresh code
-    if (!ui.codeSentAt && !ui.codeSending) sendCode();
-    setTimeout(() => { const f = $('#otp input'); f && f.focus(); }, 80);
+    $('#authVerified').disabled = false;
+  }
+  // a link from our emails opened this page (see js/auth.js): finish what it was for
+  function emailAction() {
+    const a = window.VXAuth && window.VXAuth.pendingAction;
+    if (!a) return;
+    window.VXAuth.pendingAction = null;
+    if (a.mode === 'verifyEmail') {
+      ui.verified = true;
+      setTimeout(() => toast('<b>Email confirmed ✓</b><small>Welcome to Voxelia — you can claim pixels now.</small>', { plain: true, ms: 6000 }), 600);
+      if (online) api('/api/me').then(() => syncWorld());
+    } else if (a.mode === 'resetPassword') {
+      ui.resetCode = a.code;
+      $('#resetFor').textContent = `For ${a.email}.`; $('#resetPass').value = ''; $('#resetErr').hidden = true;
+      openModal($('#resetModal'));
+      setTimeout(() => $('#resetPass').focus(), 80);
+    } else if (a.mode === 'recoverEmail') {
+      toast('<b>Your email is restored</b><small>Log in with it as before.</small>', { plain: true, ms: 6000 });
+    } else {
+      toast('<b>This link has expired</b><small>It was already used or is too old. Ask for a new one.</small>', { plain: true, ms: 7000 });
+    }
+  }
+  async function saveNewPassword() {
+    const pass = $('#resetPass').value, err = $('#resetErr'), btn = $('#resetGo');
+    if (pass.length < 8) { err.textContent = 'Use at least 8 characters.'; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = 'Saving…';
+    const r = await window.VXAuth.confirmReset(ui.resetCode, pass);
+    btn.disabled = false; btn.textContent = 'Save new password';
+    if (!r.ok) { err.textContent = r.code === 'auth/expired-action-code' || r.code === 'auth/invalid-action-code' ? 'This link has expired — ask for a new one with “Forgot password?”.' : r.error; err.hidden = false; return; }
+    closeModal($('#resetModal'));
+    toast('<b>Password changed ✓</b><small>Log in with your new password.</small>', { plain: true, ms: 6000 });
+    openAuth('login');
   }
   /* ---------- 6-digit email code ---------- */
   function otpError(msg) { const e = $('#otpErr'); e.textContent = msg; e.hidden = !msg; $('#otp').classList.toggle('bad', !!msg); }
@@ -2374,37 +2406,39 @@
       });
     });
   }
+  // the confirmation link (Firebase sends it, with our own text): send it again, once a minute
   async function sendCode(manual) {
-    if (!online || ui.codeSending) return;
+    if (!online || ui.codeSending || !window.VXAuth) return;
     const btn = $('#authResend');
     ui.codeSending = true;
-    const r = await api('/api/code', { method: 'POST', body: { action: 'send', lang: /^uk|^ru/i.test(navigator.language || '') ? 'uk' : 'en' } });
+    const r = await window.VXAuth.sendVerify();
     ui.codeSending = false;
-    if (r.verified) { ui.verified = true; afterVerified(); return; }
-    if (r.error) { otpError(r.error); return; }
+    if (!r.ok) { otpError(r.code === 'auth/too-many-requests' ? 'Too many emails — wait a few minutes and try again.' : r.error); return; }
     ui.codeSentAt = Date.now();
     PP.track('verify_sent');
-    if (manual) toast('<b>New code sent</b><small>Check your inbox and the Spam folder.</small>', { plain: true });
-    // a new code can be asked for once a minute
+    if (manual) toast('<b>New link sent</b><small>Check your inbox and the Spam folder.</small>', { plain: true });
     btn.disabled = true;
     const tick = () => {
       const left = 60 - Math.floor((Date.now() - ui.codeSentAt) / 1000);
-      if (left > 0) { btn.textContent = `Send a new code in ${left} s`; setTimeout(tick, 1000); }
-      else { btn.textContent = 'Send a new code'; btn.disabled = false; }
+      if (left > 0) { btn.textContent = `Send the link again in ${left} s`; setTimeout(tick, 1000); }
+      else { btn.textContent = 'Send the link again'; btn.disabled = false; }
     };
     tick();
   }
-  async function checkCode() {
-    const code = otpValue();
-    if (code.length !== 6 || ui.checking) return;
+  // "I've confirmed": ask Firebase whether the link was opened (quiet = automatic check when the tab gets focus)
+  async function checkCode(quiet) {
+    if (ui.checking || !window.VXAuth) return;
     ui.checking = true;
-    const b = $('#authVerified'); b.disabled = true; b.textContent = 'Checking…';
-    const r = await api('/api/code', { method: 'POST', body: { action: 'verify', code } });
-    ui.checking = false; b.textContent = 'Confirm';
-    if (r.error) { otpError(r.error); b.disabled = false; $$('#otp input').forEach((i) => { i.value = ''; i.classList.remove('filled'); }); $('#otp input').focus(); return; }
+    const b = $('#authVerified'), was = "I've confirmed my email";
+    if (quiet !== true) { b.disabled = true; b.textContent = 'Checking…'; }
+    const ok = await window.VXAuth.checkVerified();
+    ui.checking = false; b.disabled = false; b.textContent = was;
+    if (!ok) { if (quiet !== true) otpError('Not confirmed yet — open the link in the email (check Spam), then press this button again.'); return; }
     ui.verified = true;
     PP.track('verified');
+    await api('/api/me');
     afterVerified();
+    syncWorld();
   }
   function afterVerified() {
     const m = $('#authModal');
@@ -2469,6 +2503,9 @@
   const online = !!window.VX_FIREBASE && /^https?:$/.test(location.protocol);
   async function api(path, opts) {
     opts = opts || {};
+    // the database (js/fsapi.js, loaded by js/auth.js) — wait for it on the first calls
+    if (!window.VXAuthReady) await new Promise((res) => { window.addEventListener('vxauth-ready', res, { once: true }); setTimeout(res, 15000); });
+    if (window.VXApi) return window.VXApi(path, opts);
     const h = { 'content-type': 'application/json' };
     if (PP.vid) h['x-vx-vid'] = PP.vid; // lets admins see this browser's clicks under the signed-in account
     const A = window.VXAuth;
@@ -2610,8 +2647,8 @@
   }
   async function loadLotImg(L, e) {
     const iv = L.iv;
-    const imgs = await fetch(`/api/world?img=${encodeURIComponent(L.id)}&n=${iv}`).then((x) => (x.ok ? x.json() : null)).catch(() => null);
-    if (!imgs || e.iv !== iv) return;
+    const imgs = await api(`/api/world?img=${encodeURIComponent(L.id)}&n=${iv}`);
+    if (!Array.isArray(imgs) || e.iv !== iv) return;
     for (let k = 0; k < e.plots.length; k++) {
       const p = e.plots[k];
       if (p.merged || !imgs[k] || p.w !== p.srv.w || p.h !== p.srv.h || p.review) continue;

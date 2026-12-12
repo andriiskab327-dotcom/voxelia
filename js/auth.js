@@ -1,8 +1,11 @@
 /* Voxelia — real accounts through Firebase Authentication:
    sign up with email + password (confirmation email), log in, forgot password, Google sign-in, log out.
    Passwords never reach our code's storage or our server — Firebase keeps them (hashed).
-   The email is confirmed with a 6-digit code from our server (/api/code), not with Firebase's link.
+   The email is confirmed with Firebase's link (our own email text, set in the Firebase project); the link
+   comes back to this page (?mode=verifyEmail&oobCode=…) and is applied here, same for password resets.
+   Data: js/fsapi.js (Cloud Firestore) → window.VXApi(path, opts), the same answers the old /api/* gave.
    Talks to ui.js through window.VXAuth and the 'vxauth' event: detail = { name, verified, google } or null. */
+import { makeApi } from './fsapi.js';
 const V = '13.4.0';
 const cfg = window.VX_FIREBASE;
 
@@ -16,8 +19,10 @@ if (!cfg || !cfg.apiKey) {
 } else {
   const app = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-app.js`);
   const A = await import(`https://www.gstatic.com/firebasejs/${V}/firebase-auth.js`);
-  const auth = A.getAuth(app.initializeApp(cfg));
+  const fb = app.initializeApp(cfg);
+  const auth = A.getAuth(fb);
   auth.useDeviceLanguage();
+  try { window.VXApi = await makeApi(fb, auth); } catch (e) { console.warn('voxelia: database unavailable', e); }
   const google = new A.GoogleAuthProvider();
   google.setCustomParameters({ prompt: 'select_account' });
 
@@ -57,7 +62,7 @@ if (!cfg || !cfg.apiKey) {
       return run(async () => {
         const c = await A.createUserWithEmailAndPassword(auth, email, password);
         if (name) await A.updateProfile(c.user, { displayName: name.slice(0, 40) });
-        await c.user.getIdToken(true); // so the server sees the name
+        await A.sendEmailVerification(c.user, back()).catch(() => {});
         emit(view(c.user));
       });
     },
@@ -68,9 +73,34 @@ if (!cfg || !cfg.apiKey) {
     // ID token for our own server (/api/*): proves who is calling
     token: () => (auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null)),
     logOut: () => run(() => A.signOut(auth)),
+    // email confirmation link: send (again) / check whether it was opened (in this or another tab / device)
+    sendVerify: () => run(() => A.sendEmailVerification(auth.currentUser, back())),
+    async checkVerified() {
+      const u = auth.currentUser;
+      if (!u) return false;
+      await u.reload().catch(() => {});
+      if (u.emailVerified) await u.getIdToken(true).catch(() => {});
+      return !!u.emailVerified;
+    },
+    // set a new password from the reset link
+    confirmReset: (code, pass) => run(() => A.confirmPasswordReset(auth, code, pass)),
     // remove the login itself (Firebase asks for a recent sign-in: then the person logs in again and repeats)
     deleteMe: () => run(() => A.deleteUser(auth.currentUser)),
   };
+  // links from our emails land here: ?mode=verifyEmail|resetPassword|recoverEmail&oobCode=…
+  const q = new URLSearchParams(location.search), mode = q.get('mode'), code = q.get('oobCode');
+  if (mode && code) {
+    history.replaceState(null, '', location.pathname); // the code is single-use: don't keep it in the address bar
+    if (mode === 'resetPassword') {
+      const r = await run(() => A.verifyPasswordResetCode(auth, code));
+      window.VXAuth.pendingAction = r.ok ? { mode, code, email: r.value } : { mode: 'bad' };
+    } else {
+      const r = await run(() => A.applyActionCode(auth, code));
+      window.VXAuth.pendingAction = r.ok ? { mode } : { mode: 'bad' };
+      if (r.ok && auth.currentUser) { await auth.currentUser.reload().catch(() => {}); await auth.currentUser.getIdToken(true).catch(() => {}); }
+    }
+  }
   A.onAuthStateChanged(auth, (u) => emit(view(u)));
 }
+window.VXAuthReady = true;
 window.dispatchEvent(new Event('vxauth-ready'));
